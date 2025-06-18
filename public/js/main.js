@@ -1,6 +1,6 @@
 'use strict';
 const GLOBAL_SCALE = 50;
-
+const keyframeSpheres = [];
 let scene, camera, renderer;
 
 
@@ -72,14 +72,13 @@ function init() {
 
     // create a camera
     camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 1000);
-
     initGui();
     initTumbnail();
     initProtobuf();
-
+  
+  
     // create a scene, that holds all elements such as cameras and points.
     scene = new THREE.Scene();
-
     // create a render and set the setSize
     renderer = new THREE.WebGLRenderer({ antialias: false });
     renderer.setClearColor(new THREE.Color(BACKGROUND_COLOR));
@@ -135,6 +134,95 @@ function init() {
     add360PreviewFromThumbCanvas();
 
 }
+
+function showImageSprite(imgUrl, positionVec3) {
+  const loader = new THREE.TextureLoader();
+  loader.load(imgUrl, (texture) => {
+    // 이전 파노라마 제거
+    const old = scene.getObjectByName("panorama_sphere");
+    if (old) scene.remove(old);
+
+    // 내부가 보이도록 뒤집은 SphereGeometry
+    const geometry = new THREE.SphereGeometry(500, 64, 64);
+    geometry.scale(-1, 1, 1); // <- 내부에서 바라보게 반전
+    const material = new THREE.MeshBasicMaterial({ map: texture });
+    const sphere = new THREE.Mesh(geometry, material);
+    sphere.name = "panorama_sphere";
+    scene.add(sphere);
+
+    // 카메라는 중심에 위치
+    camera.position.set(0, 0, 0);
+    camera.lookAt(0, 0, -1);
+
+    camera.fov = 80;
+    camera.updateProjectionMatrix();
+
+    if (window.initOrbitPanorama) window.initOrbitPanorama();
+  });
+}
+
+
+
+async function loadCameraPoses() {
+  const res = await fetch("/api/poses");
+  const poses = await res.json();
+
+  const sphereRadius = 0.05 * GLOBAL_SCALE;
+  const sphereGeometry = new THREE.SphereGeometry(sphereRadius, 16, 16);
+  const sphereMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+  
+  for (let i = 0; i < poses.length - 1; i++) {
+    const curr = poses[i];
+    const next = poses[i + 1];
+  
+    const currPos = new THREE.Vector3(curr.tx, curr.ty, curr.tz).multiplyScalar(GLOBAL_SCALE);
+    const nextPos = new THREE.Vector3(next.tx, next.ty, next.tz).multiplyScalar(GLOBAL_SCALE);
+  
+    const direction = nextPos.clone().sub(currPos).normalize();
+    const length = currPos.distanceTo(nextPos) * 0.8;
+    const color = 0x0000ff;
+  
+    const arrow = new THREE.ArrowHelper(direction, currPos, length, color);
+
+
+    scene.add(arrow);
+  
+    const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+    sphere.position.copy(currPos);
+    sphere.userData = {
+      type: "keyframe",
+      id: i,
+      imagePath: `/frames/keyframe_${i}.jpg`,
+      position: currPos.clone()
+    };
+    scene.add(sphere);
+    keyframeSpheres.push(sphere);
+  }
+}
+
+window.addEventListener("dblclick", (event) => {
+  console.log("🖱️ 더블클릭 발생!", event.clientX, event.clientY);
+  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(keyframeSpheres, true); // ✅ 구체만 대상으로 제한
+
+  console.log("🎯 intersects.length:", intersects.length);
+  console.log("🎯 intersects[0]:", intersects[0]);
+  for (let hit of intersects) {
+    const obj = hit.object;
+    if (obj.userData?.type === "keyframe") {
+      showImageSprite(obj.userData.imagePath, obj.userData.position);
+      break;
+    }
+  }
+});
+
+window.loadCameraPoses = loadCameraPoses;
+window.onload = init;
+
 function add360PreviewFromThumbCanvas() {
   const canvas = document.getElementById("thumb");
 
@@ -150,6 +238,7 @@ function add360PreviewFromThumbCanvas() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 1100);
   camera.position.set(0, 0, 0.1);
+
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(320, 180);
@@ -176,7 +265,7 @@ function add360PreviewFromThumbCanvas() {
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableZoom = false;
   controls.enablePan = false;
-  controls.target.set(0, 0, 0);
+  controls.target.set(0, 0, 1);
   controls.update();
 
   function animate() {
@@ -206,10 +295,11 @@ function render() {
     let delta = clock.getDelta();
     //trackballControls.update(delta);
     viewControls.update(delta);
-
+    viewControls.update(clock.getDelta());
 
     // render using requestAnimationFrame
     requestAnimationFrame(render);
+    if (window.controls) controls.update();
     // render the Scene
     renderer.render(scene, camera);
 }
