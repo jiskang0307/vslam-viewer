@@ -2,7 +2,7 @@
 const GLOBAL_SCALE = 50;
 const keyframeSpheres = [];
 let scene, camera, renderer;
-
+//const OrbitControls = require('three-orbitcontrols')
 
 /* Color setting*/
 const CURRENT_FRAME_COLOR = "rgb(0,192,0)";
@@ -131,35 +131,83 @@ function init() {
 
     // animation render function
     render();
-    add360PreviewFromThumbCanvas();
+    // add360PreviewFromThumbCanvas();
 
 }
 
-function showImageSprite(imgUrl, positionVec3) {
+function showImageSprite(imgUrl) {
+  const oldCanvas = document.getElementById("panorama-canvas");
+  if (oldCanvas) oldCanvas.remove();
+
+  // renderer + DOM
+  const panoramaRenderer = new THREE.WebGLRenderer({ antialias: true });
+  panoramaRenderer.setSize(640, 320);
+  panoramaRenderer.domElement.id = "panorama-canvas";
+  panoramaRenderer.domElement.style.position = "fixed";
+  panoramaRenderer.domElement.style.bottom = "20px";
+  panoramaRenderer.domElement.style.left = "20px";
+  panoramaRenderer.domElement.style.border = "2px solid gray";
+  panoramaRenderer.domElement.style.borderRadius = "10px";
+  panoramaRenderer.domElement.style.zIndex = "10002";
+  panoramaRenderer.domElement.style.pointerEvents = "auto"; // ✅ 마우스 이벤트 허용
+  document.body.appendChild(panoramaRenderer.domElement);
+  panoramaRenderer.domElement.addEventListener("mousedown", () => {
+    console.log("✅ panorama canvas에서 마우스 감지됨!");
+  });
+  // scene + camera
+  const panoScene = new THREE.Scene();
+  const panoCamera = new THREE.PerspectiveCamera(75, 640 / 320, 0.1, 1000);
+  panoCamera.position.set(0, 0, 0.1);
+
+  // texture + geometry
   const loader = new THREE.TextureLoader();
   loader.load(imgUrl, (texture) => {
-    // 이전 파노라마 제거
-    const old = scene.getObjectByName("panorama_sphere");
-    if (old) scene.remove(old);
-
-    // 내부가 보이도록 뒤집은 SphereGeometry
     const geometry = new THREE.SphereGeometry(500, 64, 64);
-    geometry.scale(-1, 1, 1); // <- 내부에서 바라보게 반전
+    geometry.scale(-1, 1, 1);
     const material = new THREE.MeshBasicMaterial({ map: texture });
     const sphere = new THREE.Mesh(geometry, material);
-    sphere.name = "panorama_sphere";
-    scene.add(sphere);
-
-    // 카메라는 중심에 위치
-    camera.position.set(0, 0, 0);
-    camera.lookAt(0, 0, -1);
-
-    camera.fov = 80;
-    camera.updateProjectionMatrix();
-
-    if (window.initOrbitPanorama) window.initOrbitPanorama();
+    panoScene.add(sphere);
   });
+
+  // ✅ custom controls
+  const controls = {
+    rotY: 0,
+    rotX: 0,
+    zoom: 0.1
+  };
+
+  const mouseListener = function (btn, act, pos, vel) {
+    console.log("Mouse:", btn, act, vel);
+    if (btn == 0 && act != 0) {
+      controls.rotY -= vel[0] * 0.005;
+      controls.rotX -= vel[1] * 0.005;
+    }
+  };
+
+  const wheelListener = function (rot) {
+    controls.zoom += rot;
+    controls.zoom = Math.max(0.01, Math.min(2, controls.zoom)); // 제한
+  };
+
+  new MouseHandler(panoramaRenderer.domElement, mouseListener);
+  new WheelHandler(panoramaRenderer.domElement, wheelListener);
+
+  function animate() {
+    requestAnimationFrame(animate);
+
+    // 회전 적용
+    const radius = 0.1 + controls.zoom;
+    panoCamera.position.x = radius * Math.sin(controls.rotY) * Math.cos(controls.rotX);
+    panoCamera.position.y = radius * Math.sin(controls.rotX);
+    panoCamera.position.z = radius * Math.cos(controls.rotY) * Math.cos(controls.rotX);
+    panoCamera.lookAt(0, 0, 0);
+
+    panoramaRenderer.render(panoScene, panoCamera);
+  }
+
+  animate();
 }
+
 
 
 
@@ -262,7 +310,9 @@ function add360PreviewFromThumbCanvas() {
   const mesh = new THREE.Mesh(geometry, material);
   scene.add(mesh);
 
-  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  // const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  const controls = new OrbitControls(camera, renderer.domElement);
+
   controls.enableZoom = false;
   controls.enablePan = false;
   controls.target.set(0, 0, 1);

@@ -12,7 +12,6 @@
   <script type="text/javascript" src="js/PointCloud.js"></script>
   <script type="text/javascript" src="js/CameraFrames.js"></script>
   <script type="text/javascript" src="js/Raycaster.js"></script>
-
   <style>
     body {
       margin: 0;
@@ -40,7 +39,7 @@
 </script>
 
 <body>
-  <canvas id="thumb" height="300" width="600"></canvas>
+  // <canvas id="thumb" height="300" width="600"></canvas>
   <div id="Stats-output">
   </div>
   <form id="uploadForm" enctype="multipart/form-data">
@@ -49,12 +48,14 @@
   </form>
   <button onclick="loadCameraPoses()">Keyframe 화살표 불러오기</button>
 
-  <div id="WebGL-output">
+  <div id="WebGL-output" style="position: absolute; z-index: 1;">
   </div>
+
   <script type="text/javascript" src="js/main.js"></script>
   <script type="text/javascript" src="js/Transmission.js"></script>
   <script type="text/javascript" src="/socket.io/socket.io.js"></script>
   <script>
+    
     let socket = io();
     let map_transmission = new Transmission(receiveProtobuf);
     let frame_transmission = new Transmission(receiveFrame);
@@ -70,13 +71,12 @@
     // load main function
     window.onload = init;
 
-//
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     
 
 
-//
+
     // listen to the resize events
     window.addEventListener('resize', onResize, false);
 
